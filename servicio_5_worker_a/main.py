@@ -1,4 +1,5 @@
 """Servicio de Emisión de Certificados (:8005): API de consulta + workers de RabbitMQ."""
+import os
 import hmac
 import json
 import threading
@@ -8,6 +9,7 @@ from typing import Optional
 
 import pika
 from fastapi import Depends, FastAPI, HTTPException, Response, status
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 from sqlalchemy.orm import Session, defer
 
@@ -56,6 +58,15 @@ app = FastAPI(
         {"name": "Salud", "description": "Estado del servicio."},
     ],
     lifespan=lifespan,
+)
+
+# CORS: orígenes web que pueden llamar a esta API (en Render se define FRONTEND_ORIGINS)
+ORIGENES = os.getenv("FRONTEND_ORIGINS", "http://localhost:5500,http://127.0.0.1:5500")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip().rstrip("/") for o in ORIGENES.split(",") if o.strip()],
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 

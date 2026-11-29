@@ -1,7 +1,9 @@
 """Servicio de Cursos y Contenidos (:8001)."""
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -68,6 +70,15 @@ app = FastAPI(
         {"name": "Salud", "description": "Estado del servicio."},
     ],
     lifespan=lifespan,
+)
+
+# CORS: orígenes web que pueden llamar a esta API (en Render se define FRONTEND_ORIGINS)
+ORIGENES = os.getenv("FRONTEND_ORIGINS", "http://localhost:5500,http://127.0.0.1:5500")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip().rstrip("/") for o in ORIGENES.split(",") if o.strip()],
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 

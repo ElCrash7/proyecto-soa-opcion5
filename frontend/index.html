@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Plataforma de Cursos</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>Plataforma de Cursos en Línea</h1>
+    <p>Proyecto académico de demostración · Los pagos son simulados</p>
+  </header>
+
+  <main>
+    <div id="aviso" class="aviso" role="status" hidden></div>
+
+    <section>
+      <h2>1. Tu perfil</h2>
+      <p id="perfil-actual">Regístrate o escribe tu ID de estudiante.</p>
+      <div id="formularios">
+        <form id="form-registro">
+          <input id="nombre" placeholder="Nombre completo" minlength="3" maxlength="100" required>
+          <input id="email" type="email" placeholder="Correo electrónico" required>
+          <button>Registrarme</button>
+        </form>
+        <form id="form-id">
+          <input id="estudiante-id" type="number" min="1" placeholder="Ya tengo ID" required>
+          <button class="secundario">Entrar</button>
+        </form>
+      </div>
+      <button id="salir" class="secundario" hidden>Cambiar de estudiante</button>
+    </section>
+
+    <section>
+      <h2>2. Cursos</h2>
+      <label>Pago simulado:
+        <select id="metodo">
+          <option value="SIMULAR_APROBADO">Aprobar el pago</option>
+          <option value="SIMULAR_RECHAZO">Rechazar el pago (probar rollback)</option>
+        </select>
+      </label>
+      <div id="cursos" class="rejilla">Cargando cursos...</div>
+    </section>
+
+    <section>
+      <h2>3. Mis inscripciones</h2>
+      <button id="actualizar" class="secundario">Actualizar</button>
+      <div id="inscripciones">Primero indica quién eres.</div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

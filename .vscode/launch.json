@@ -84,6 +84,22 @@
       "cwd": "${workspaceFolder}/servicio_6_worker_b",
       "console": "integratedTerminal",
       "justMyCode": true
+    },
+    {
+      "name": "Frontend :5500",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "http.server",
+      "args": [
+        "5500",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "frontend"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": true
     }
   ],
   "compounds": [
@@ -95,7 +111,8 @@
         "Orquestador :8003",
         "Pagos :8004",
         "Certificados :8005",
-        "Notificaciones :8006"
+        "Notificaciones :8006",
+        "Frontend :5500"
       ],
       "stopAll": false
     }
