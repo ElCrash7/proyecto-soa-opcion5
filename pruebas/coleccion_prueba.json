@@ -1,1 +1,611 @@
-{}
+{
+  "info": {
+    "name": "Proyecto SOA - Opción 5",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0 - Preparación",
+      "item": [
+        {
+          "name": "0.1 Salud :8001",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8001/health",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8001",
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Debe responder 200."
+          }
+        },
+        {
+          "name": "0.2 Salud :8002",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8002/health",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8002",
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Debe responder 200."
+          }
+        },
+        {
+          "name": "0.3 Salud :8003",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8003/health",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8003",
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Debe responder 200."
+          }
+        },
+        {
+          "name": "0.4 Salud :8004",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8004/health",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8004",
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Debe responder 200."
+          }
+        },
+        {
+          "name": "0.5 Salud :8005",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8005/health",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8005",
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Debe responder 200."
+          }
+        },
+        {
+          "name": "0.6 Salud :8006",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8006/health",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8006",
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Debe responder 200."
+          }
+        },
+        {
+          "name": "0.7 Catálogo de cursos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8001/cursos",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8001",
+              "path": [
+                "cursos"
+              ]
+            },
+            "description": "Con base nueva: cursos 1, 2 y 3."
+          }
+        },
+        {
+          "name": "0.8 Estudiantes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8002/estudiantes",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8002",
+              "path": [
+                "estudiantes"
+              ]
+            },
+            "description": "Con base nueva: 1 y 2 activos, 3 inactivo."
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 - Flujo feliz",
+      "item": [
+        {
+          "name": "1.1 Inscribir con pago aprobado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:8003/inscripciones",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8003",
+              "path": [
+                "inscripciones"
+              ]
+            },
+            "description": "201 CONFIRMADA. Copia la referencia.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estudiante_id\": 1,\n  \"curso_id\": 2,\n  \"metodo_pago\": \"SIMULAR_APROBADO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "1.2 Evento publicado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8003/eventos",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8003",
+              "path": [
+                "eventos"
+              ]
+            },
+            "description": "inscripcion.confirmada con publicado: true (puede tardar unos segundos)."
+          }
+        },
+        {
+          "name": "1.3 Reserva confirmada",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8001/reservas/PEGA_REFERENCIA_1",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8001",
+              "path": [
+                "reservas",
+                "PEGA_REFERENCIA_1"
+              ]
+            },
+            "description": "Pega la referencia de 1.1. Estado CONFIRMADA."
+          }
+        },
+        {
+          "name": "1.4 Pago aprobado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8004/pagos/PEGA_REFERENCIA_1",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8004",
+              "path": [
+                "pagos",
+                "PEGA_REFERENCIA_1"
+              ]
+            },
+            "description": "Estado APROBADO."
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Rollback",
+      "item": [
+        {
+          "name": "2.1 Curso antes del rechazo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8001/cursos/3",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8001",
+              "path": [
+                "cursos",
+                "3"
+              ]
+            },
+            "description": "DISPONIBLE y 0 lugares ocupados."
+          }
+        },
+        {
+          "name": "2.2 Inscribir con pago rechazado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:8003/inscripciones",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8003",
+              "path": [
+                "inscripciones"
+              ]
+            },
+            "description": "402 RECHAZADA. Copia la referencia.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estudiante_id\": 2,\n  \"curso_id\": 3,\n  \"metodo_pago\": \"SIMULAR_RECHAZO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "2.3 Reserva liberada",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8001/reservas/PEGA_REFERENCIA_2",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8001",
+              "path": [
+                "reservas",
+                "PEGA_REFERENCIA_2"
+              ]
+            },
+            "description": "Pega la referencia de 2.2. Estado LIBERADA."
+          }
+        },
+        {
+          "name": "2.4 Curso de nuevo disponible",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8001/cursos/3",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8001",
+              "path": [
+                "cursos",
+                "3"
+              ]
+            },
+            "description": "DISPONIBLE y 0 lugares ocupados."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - Desacoplamiento asíncrono",
+      "item": [
+        {
+          "name": "3.1 Inscribir (detener antes SOLO :8005)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:8003/inscripciones",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8003",
+              "path": [
+                "inscripciones"
+              ]
+            },
+            "description": "201 aunque :8005 esté apagado. Copia la referencia.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estudiante_id\": 2,\n  \"curso_id\": 1,\n  \"metodo_pago\": \"SIMULAR_APROBADO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "3.2 Completar el curso",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8003/inscripciones/PEGA_REFERENCIA_3/completar",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8003",
+              "path": [
+                "inscripciones",
+                "PEGA_REFERENCIA_3",
+                "completar"
+              ]
+            },
+            "description": "202 inmediato. Revisa certificados_queue en el panel."
+          }
+        },
+        {
+          "name": "3.3 Certificado (encender :8005)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8005/certificados?referencia=PEGA_REFERENCIA_3",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8005",
+              "path": [
+                "certificados"
+              ],
+              "query": [
+                {
+                  "key": "referencia",
+                  "value": "PEGA_REFERENCIA_3"
+                }
+              ]
+            },
+            "description": "Enciende :8005, espera unos segundos y envía."
+          }
+        },
+        {
+          "name": "3.4 Notificaciones",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8006/notificaciones?referencia=PEGA_REFERENCIA_3",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8006",
+              "path": [
+                "notificaciones"
+              ],
+              "query": [
+                {
+                  "key": "referencia",
+                  "value": "PEGA_REFERENCIA_3"
+                }
+              ]
+            },
+            "description": "Tres notificaciones."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 - Fallos y DLQ",
+      "item": [
+        {
+          "name": "4.1 Excepción simulada en certificados",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:8005/pruebas/mensaje-fallido",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8005",
+              "path": [
+                "pruebas",
+                "mensaje-fallido"
+              ]
+            },
+            "description": "202. Copia el evento_id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"EXCEPCION_SIMULADA\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "4.2 Reintentos en certificados",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8005/logs?evento_id=PEGA_EVENTO_ID_CERT",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8005",
+              "path": [
+                "logs"
+              ],
+              "query": [
+                {
+                  "key": "evento_id",
+                  "value": "PEGA_EVENTO_ID_CERT"
+                }
+              ]
+            },
+            "description": "2 REINTENTO y 1 ENVIADO_DLQ. Revisa certificados_dlq."
+          }
+        },
+        {
+          "name": "4.3 Payload inválido en notificaciones",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "http://localhost:8006/pruebas/mensaje-fallido",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8006",
+              "path": [
+                "pruebas",
+                "mensaje-fallido"
+              ]
+            },
+            "description": "202. Copia el evento_id.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"PAYLOAD_INVALIDO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "4.4 Reintentos en notificaciones",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8006/logs?evento_id=PEGA_EVENTO_ID_NOTIF",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8006",
+              "path": [
+                "logs"
+              ],
+              "query": [
+                {
+                  "key": "evento_id",
+                  "value": "PEGA_EVENTO_ID_NOTIF"
+                }
+              ]
+            },
+            "description": "2 REINTENTO y 1 ENVIADO_DLQ. Revisa notificaciones_dlq."
+          }
+        },
+        {
+          "name": "4.5 El consumidor sigue activo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8006/estado",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "8006",
+              "path": [
+                "estado"
+              ]
+            },
+            "description": "consumidor_conectado: true."
+          }
+        }
+      ]
+    }
+  ]
+}
