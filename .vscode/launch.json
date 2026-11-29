@@ -1,4 +1,73 @@
 {
   "version": "0.2.0",
-  "configurations": []
+  "configurations": [
+    {
+      "name": "Cursos :8001",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "main:app",
+        "--port",
+        "8001"
+      ],
+      "cwd": "${workspaceFolder}/servicio_1_catalogo",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "Estudiantes :8002",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "main:app",
+        "--port",
+        "8002"
+      ],
+      "cwd": "${workspaceFolder}/servicio_2_usuarios",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "Orquestador :8003",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "main:app",
+        "--port",
+        "8003"
+      ],
+      "cwd": "${workspaceFolder}/servicio_3_orquestador",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "Pagos :8004",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "main:app",
+        "--port",
+        "8004"
+      ],
+      "cwd": "${workspaceFolder}/servicio_4_pagos",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Todos los servicios",
+      "configurations": [
+        "Cursos :8001",
+        "Estudiantes :8002",
+        "Orquestador :8003",
+        "Pagos :8004"
+      ],
+      "stopAll": false
+    }
+  ]
 }

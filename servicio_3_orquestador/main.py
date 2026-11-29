@@ -1,0 +1,255 @@
+"""Servicio de Inscripciones (:8003). Orquestador con transacciones compensatorias."""
+import os
+import uuid
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import httpx
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from database import Base, engine, get_db
+from models import Inscripcion
+from schemas import ErrorInscripcionOut, InscripcionCreate, InscripcionOut, SaludOut
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+# En local se usan estos valores; en el despliegue se cambian con variables de entorno
+CURSOS_URL = os.getenv("CURSOS_URL", "http://127.0.0.1:8001")
+ESTUDIANTES_URL = os.getenv("ESTUDIANTES_URL", "http://127.0.0.1:8002")
+PAGOS_URL = os.getenv("PAGOS_URL", "http://127.0.0.1:8004")
+
+
+class FalloServicio(Exception):
+    """Un servicio no respondió bien. 'incierto' = no sabemos si alcanzó a hacer la operación."""
+
+    def __init__(self, servicio: str, incierto: bool):
+        super().__init__(f"El servicio de {servicio} no está disponible")
+        self.incierto = incierto
+
+
+def llamar(metodo: str, url: str, servicio: str, **kwargs) -> httpx.Response:
+    try:
+        respuesta = httpx.request(metodo, url, timeout=5, **kwargs)
+    except (httpx.ConnectError, httpx.ConnectTimeout):
+        raise FalloServicio(servicio, incierto=False)  # la petición no llegó
+    except httpx.RequestError:
+        raise FalloServicio(servicio, incierto=True)  # pudo llegar y perderse la respuesta
+    if respuesta.status_code >= 500:
+        raise FalloServicio(servicio, incierto=True)
+    return respuesta
+
+
+def consultar(url: str, servicio: str, no_existe: str) -> dict:
+    """Validación de solo lectura: todavía no hay nada que revertir."""
+    try:
+        respuesta = llamar("GET", url, servicio)
+    except FalloServicio as error:
+        raise HTTPException(status_code=503, detail=str(error))
+    if respuesta.status_code == 404:
+        raise HTTPException(status_code=404, detail=no_existe)
+    if respuesta.status_code != 200:
+        raise HTTPException(status_code=503, detail=f"Respuesta inesperada del servicio de {servicio}")
+    return respuesta.json()
+
+
+def intentar(metodo: str, url: str, servicio: str) -> int | None:
+    """Para compensar: devuelve el código HTTP, o None si el servicio falló."""
+    try:
+        return llamar(metodo, url, servicio).status_code
+    except FalloServicio:
+        return None
+
+
+def compensar(referencia: str, lugar: bool = True, cobro: bool = True, incierto: bool = False) -> bool:
+    """Deshace solo lo que pudo haberse hecho. True si todo quedó resuelto.
+
+    lugar / cobro indican qué hay que deshacer. Un 404 significa "no había nada",
+    pero si el resultado era incierto la operación podría registrarse tarde,
+    así que se deja pendiente de revisar.
+    """
+    sin_nada = set() if incierto else {404}
+
+    if lugar:
+        codigo = intentar("PATCH", f"{CURSOS_URL}/reservas/{referencia}/liberar", "cursos")
+        if codigo != 200 and codigo not in sin_nada:
+            return False  # sin liberar el lugar no se reembolsa
+
+    if cobro:
+        # 409 al reembolsar = el pago fue rechazado, no se cobró nada
+        codigo = intentar("PATCH", f"{PAGOS_URL}/pagos/{referencia}/reembolsar", "pagos")
+        if codigo not in {200, 409} | sin_nada:
+            return False
+
+    return True
+
+
+def guardar_estado(db: Session, inscripcion: Inscripcion, estado: str, detalle: str | None = None) -> None:
+    inscripcion.estado = estado
+    inscripcion.detalle = detalle
+    db.commit()
+
+
+def abortar(db: Session, inscripcion: Inscripcion, codigo: int, mensaje: str,
+            estado_final: str = "CANCELADA", **que_deshacer):
+    """Rollback distribuido y respuesta de error."""
+    resuelto = compensar(inscripcion.referencia, **que_deshacer)
+    estado = estado_final if resuelto else "REVERSION_PENDIENTE"
+    guardar_estado(db, inscripcion, estado, mensaje)
+    raise HTTPException(status_code=codigo, detail={
+        "mensaje": mensaje, "referencia": inscripcion.referencia, "estado": estado,
+    })
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
+app = FastAPI(
+    title="Servicio de Inscripciones (Orquestador)",
+    version="1.0.0",
+    description="Valida curso (:8001) y estudiante (:8002), bloquea el lugar, cobra (:8004) y "
+                "confirma. Si algo falla, revierte. Base de datos propia: inscripciones.db.",
+    openapi_tags=[
+        {"name": "Inscripciones", "description": "Matrículas y transacciones compensatorias."},
+        {"name": "Salud", "description": "Estado del servicio."},
+    ],
+    lifespan=lifespan,
+)
+
+
+@app.get("/health", response_model=SaludOut, tags=["Salud"], summary="Verificar el servicio",
+         description="Permite comprobar que el servicio está encendido.")
+def salud():
+    return {"servicio": "inscripciones", "estado": "ok"}
+
+
+ERROR = {"model": ErrorInscripcionOut}
+
+
+@app.post("/inscripciones", status_code=status.HTTP_201_CREATED, response_model=InscripcionOut,
+          tags=["Inscripciones"], summary="Inscribir a un estudiante (orquestación)",
+          description="1) Valida curso y estudiante. 2) Bloquea un lugar. 3) Cobra el precio del curso. "
+                      "4) Confirma el lugar. Si falla un paso, ejecuta la compensación.",
+          responses={402: {**ERROR, "description": "Pago rechazado; se libera el lugar."},
+                     404: {"description": "Curso o estudiante no encontrado."},
+                     409: {"description": "Curso no disponible, estudiante inactivo o ya inscrito."},
+                     503: {"description": "Un servicio falló. Se revierte lo que se haya hecho."}})
+def inscribir(datos: InscripcionCreate, db: Session = Depends(get_db)):
+    # 1. Validaciones (sin modificar nada)
+    curso = consultar(f"{CURSOS_URL}/cursos/{datos.curso_id}", "cursos", "El curso no existe")
+    estudiante = consultar(f"{ESTUDIANTES_URL}/estudiantes/{datos.estudiante_id}",
+                           "estudiantes", "El estudiante no existe")
+    if not estudiante["activo"]:
+        raise HTTPException(status_code=409, detail="El estudiante está inactivo")
+    if curso["estado"] != "DISPONIBLE":
+        raise HTTPException(status_code=409, detail=f"El curso está {curso['estado']}")
+
+    # 2. Se guarda ANTES de modificar otros servicios, para no perder el rastro
+    inscripcion = Inscripcion(
+        referencia=f"INS-{uuid.uuid4().hex}",
+        estudiante_id=datos.estudiante_id,
+        curso_id=datos.curso_id,
+        monto_centavos=round(curso["precio"] * 100),
+    )
+    db.add(inscripcion)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="El estudiante ya tiene una inscripción vigente o en proceso en este curso")
+
+    referencia = inscripcion.referencia
+
+    # 3. Bloquear el lugar
+    try:
+        reserva = llamar("POST", f"{CURSOS_URL}/cursos/{datos.curso_id}/reservas", "cursos",
+                         json={"referencia": referencia, "estudiante_id": datos.estudiante_id})
+    except FalloServicio as error:
+        abortar(db, inscripcion, 503, str(error),
+                lugar=error.incierto, cobro=False, incierto=error.incierto)
+    if reserva.status_code != 201:
+        abortar(db, inscripcion, 409, "No se pudo bloquear un lugar en el curso", lugar=False, cobro=False)
+
+    # 4. Cobrar
+    try:
+        pago = llamar("POST", f"{PAGOS_URL}/pagos", "pagos", json={
+            "referencia": referencia,
+            "estudiante_id": datos.estudiante_id,
+            "curso_id": datos.curso_id,
+            "monto": curso["precio"],
+            "metodo_pago": datos.metodo_pago,
+        })
+    except FalloServicio as error:
+        abortar(db, inscripcion, 503, str(error), cobro=error.incierto, incierto=error.incierto)
+    if pago.status_code == 402:
+        abortar(db, inscripcion, 402, "El pago fue rechazado", estado_final="RECHAZADA", cobro=False)
+    if pago.status_code != 201:
+        abortar(db, inscripcion, 409, "No se pudo procesar el pago", cobro=False)
+
+    # 5. Confirmar el lugar
+    confirmacion = intentar("PATCH", f"{CURSOS_URL}/reservas/{referencia}/confirmar", "cursos")
+    if confirmacion != 200:
+        abortar(db, inscripcion, 503, "No se pudo confirmar el lugar")
+
+    guardar_estado(db, inscripcion, "CONFIRMADA")
+    return inscripcion
+
+
+@app.get("/inscripciones", response_model=list[InscripcionOut], tags=["Inscripciones"],
+         summary="Listar inscripciones", description="De la más reciente a la más antigua.")
+def listar_inscripciones(db: Session = Depends(get_db)):
+    return db.scalars(select(Inscripcion).order_by(Inscripcion.id.desc())).all()
+
+
+def exigir_inscripcion(db: Session, referencia: str) -> Inscripcion:
+    inscripcion = db.scalar(select(Inscripcion).where(Inscripcion.referencia == referencia))
+    if not inscripcion:
+        raise HTTPException(status_code=404, detail="Inscripción no encontrada")
+    return inscripcion
+
+
+@app.get("/inscripciones/{referencia}", response_model=InscripcionOut, tags=["Inscripciones"],
+         summary="Consultar una inscripción", description="Busca por referencia.",
+         responses={404: {"description": "Inscripción no encontrada."}})
+def obtener_inscripcion(referencia: str, db: Session = Depends(get_db)):
+    return exigir_inscripcion(db, referencia)
+
+
+@app.post("/inscripciones/{referencia}/revertir", response_model=InscripcionOut, tags=["Inscripciones"],
+          summary="Reintentar una reversión pendiente",
+          description="Para REVERSION_PENDIENTE, o PENDIENTE con más de 1 minuto (proceso interrumpido). "
+                      "Úsalo cuando los servicios estén encendidos. Si el lugar ya quedó confirmado y "
+                      "pagado, la inscripción pasa a CONFIRMADA.",
+          responses={404: {"description": "Inscripción no encontrada."},
+                     409: {"description": "La inscripción no requiere reversión."},
+                     503: {"description": "Aún no se puede completar la reversión."}})
+def revertir(referencia: str, db: Session = Depends(get_db)):
+    inscripcion = exigir_inscripcion(db, referencia)
+    creada = inscripcion.creada_en.replace(tzinfo=timezone.utc)
+    atorada = (inscripcion.estado == "PENDIENTE"
+               and datetime.now(timezone.utc) - creada > timedelta(minutes=1))
+    if inscripcion.estado != "REVERSION_PENDIENTE" and not atorada:
+        raise HTTPException(status_code=409, detail="La inscripción no requiere reversión")
+
+    if compensar(referencia):
+        guardar_estado(db, inscripcion, "CANCELADA", "Reversión completada")
+        return inscripcion
+
+    # ¿La confirmación sí se había aplicado? Solo es válida si además el pago sigue aprobado
+    try:
+        reserva = llamar("GET", f"{CURSOS_URL}/reservas/{referencia}", "cursos")
+        pago = llamar("GET", f"{PAGOS_URL}/pagos/{referencia}", "pagos")
+        if (reserva.status_code == 200 and reserva.json()["estado"] == "CONFIRMADA"
+                and pago.status_code == 200 and pago.json()["estado"] == "APROBADO"):
+            guardar_estado(db, inscripcion, "CONFIRMADA")
+            return inscripcion
+    except FalloServicio:
+        pass
+    raise HTTPException(status_code=503, detail="Aún no se puede completar la reversión; intenta más tarde")
