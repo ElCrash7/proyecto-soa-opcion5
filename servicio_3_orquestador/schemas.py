@@ -36,6 +36,18 @@ class ErrorInscripcionOut(BaseModel):
     detail: DetalleError = Field(..., description="Detalle del error.")
 
 
+class EventoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    evento_id: str = Field(..., description="Identificador único del evento.", examples=["7b0c2f4e-1d7a-4c43-9a55-0f6f2b8a9c11"])
+    tipo: str = Field(..., description="Routing key del evento.", examples=["curso.completado"])
+    referencia: str = Field(..., description="Inscripción que lo originó.", examples=["INS-3f2a9c"])
+    publicado: bool = Field(..., description="True cuando RabbitMQ confirmó la recepción.", examples=[True])
+    creado_en: datetime = Field(..., description="Fecha de creación (UTC).", examples=["2026-11-29T01:00:00"])
+    publicado_en: Optional[datetime] = Field(None, description="Fecha de publicación (UTC).", examples=["2026-11-29T01:00:01"])
+    ultimo_error: Optional[str] = Field(None, description="Último error al intentar publicar.", examples=[None])
+
+
 class SaludOut(BaseModel):
     servicio: str = Field(..., description="Nombre del servicio.", examples=["inscripciones"])
     estado: str = Field(..., description="Estado del servicio.", examples=["ok"])

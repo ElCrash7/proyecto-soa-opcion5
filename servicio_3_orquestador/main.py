@@ -1,5 +1,6 @@
 """Servicio de Inscripciones (:8003). Orquestador con transacciones compensatorias."""
 import os
+import threading
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -13,12 +14,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database import Base, engine, get_db
-from models import Inscripcion
-from schemas import ErrorInscripcionOut, InscripcionCreate, InscripcionOut, SaludOut
+from models import EventoPendiente, Inscripcion
+from rabbitmq_publisher import ciclo_publicador, despertar, nuevo_evento
+from schemas import ErrorInscripcionOut, EventoOut, InscripcionCreate, InscripcionOut, SaludOut
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
-# En local se usan estos valores; en el despliegue se cambian con variables de entorno
+# En tu compu se usan estos valores; en el despliegue se cambian con variables de entorno
 CURSOS_URL = os.getenv("CURSOS_URL", "http://127.0.0.1:8001")
 ESTUDIANTES_URL = os.getenv("ESTUDIANTES_URL", "http://127.0.0.1:8002")
 PAGOS_URL = os.getenv("PAGOS_URL", "http://127.0.0.1:8004")
@@ -108,16 +110,25 @@ def abortar(db: Session, inscripcion: Inscripcion, codigo: int, mensaje: str,
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    # El publicador corre en otro hilo: la API no espera a RabbitMQ
+    detener = threading.Event()
+    hilo = threading.Thread(target=ciclo_publicador, args=(detener,), daemon=True)
+    hilo.start()
     yield
+    detener.set()
+    despertar.set()
+    hilo.join(timeout=5)
 
 
 app = FastAPI(
     title="Servicio de Inscripciones (Orquestador)",
-    version="1.0.0",
+    version="1.1.0",
     description="Valida curso (:8001) y estudiante (:8002), bloquea el lugar, cobra (:8004) y "
-                "confirma. Si algo falla, revierte. Base de datos propia: inscripciones.db.",
+                "confirma. Si algo falla, revierte. Publica eventos en RabbitMQ. "
+                "Base de datos propia: inscripciones.db.",
     openapi_tags=[
         {"name": "Inscripciones", "description": "Matrículas y transacciones compensatorias."},
+        {"name": "Eventos", "description": "Finalización de cursos y eventos para RabbitMQ."},
         {"name": "Salud", "description": "Estado del servicio."},
     ],
     lifespan=lifespan,
@@ -198,7 +209,10 @@ def inscribir(datos: InscripcionCreate, db: Session = Depends(get_db)):
     if confirmacion != 200:
         abortar(db, inscripcion, 503, "No se pudo confirmar el lugar")
 
+    # El estado y el evento se guardan juntos, en el mismo commit
+    db.add(nuevo_evento("inscripcion.confirmada", referencia, curso, estudiante))
     guardar_estado(db, inscripcion, "CONFIRMADA")
+    despertar.set()
     return inscripcion
 
 
@@ -248,8 +262,68 @@ def revertir(referencia: str, db: Session = Depends(get_db)):
         pago = llamar("GET", f"{PAGOS_URL}/pagos/{referencia}", "pagos")
         if (reserva.status_code == 200 and reserva.json()["estado"] == "CONFIRMADA"
                 and pago.status_code == 200 and pago.json()["estado"] == "APROBADO"):
-            guardar_estado(db, inscripcion, "CONFIRMADA")
-            return inscripcion
+            curso = llamar("GET", f"{CURSOS_URL}/cursos/{inscripcion.curso_id}", "cursos")
+            estudiante = llamar("GET", f"{ESTUDIANTES_URL}/estudiantes/{inscripcion.estudiante_id}", "estudiantes")
+            if curso.status_code == 200 and estudiante.status_code == 200:
+                db.add(nuevo_evento("inscripcion.confirmada", referencia, curso.json(), estudiante.json()))
+                guardar_estado(db, inscripcion, "CONFIRMADA")
+                despertar.set()
+                return inscripcion
     except FalloServicio:
         pass
     raise HTTPException(status_code=503, detail="Aún no se puede completar la reversión; intenta más tarde")
+
+
+# ---------- Eventos ----------
+
+def buscar_evento(db: Session, referencia: str, tipo: str) -> EventoPendiente | None:
+    return db.scalar(select(EventoPendiente).where(
+        EventoPendiente.referencia == referencia, EventoPendiente.tipo == tipo))
+
+
+@app.post("/inscripciones/{referencia}/completar", status_code=status.HTTP_202_ACCEPTED,
+          response_model=EventoOut, tags=["Eventos"], summary="Completar un curso",
+          description="Registra avance 100 en :8002 y deja el evento curso.completado para RabbitMQ. "
+                      "No espera a que se genere el certificado. Repetirlo no crea otro evento.",
+          responses={404: {"description": "Inscripción, curso o estudiante no encontrado."},
+                     409: {"description": "La inscripción no está confirmada o el estudiante está inactivo."},
+                     503: {"description": "Un servicio no está disponible."}})
+def completar_curso(referencia: str, db: Session = Depends(get_db)):
+    inscripcion = exigir_inscripcion(db, referencia)
+    if inscripcion.estado != "CONFIRMADA":
+        raise HTTPException(status_code=409, detail="Solo se puede completar una inscripción CONFIRMADA")
+
+    existente = buscar_evento(db, referencia, "curso.completado")
+    if existente:
+        return existente
+
+    curso = consultar(f"{CURSOS_URL}/cursos/{inscripcion.curso_id}", "cursos", "El curso no existe")
+    estudiante = consultar(f"{ESTUDIANTES_URL}/estudiantes/{inscripcion.estudiante_id}",
+                           "estudiantes", "El estudiante no existe")
+    try:
+        avance = llamar(
+            "PATCH",
+            f"{ESTUDIANTES_URL}/estudiantes/{inscripcion.estudiante_id}/avance/{inscripcion.curso_id}",
+            "estudiantes", json={"porcentaje": 100})
+    except FalloServicio as error:
+        raise HTTPException(status_code=503, detail=str(error))
+    if avance.status_code == 409:
+        raise HTTPException(status_code=409, detail="El estudiante está inactivo")
+    if avance.status_code != 200:
+        raise HTTPException(status_code=503, detail="No se pudo registrar el avance")
+
+    evento = nuevo_evento("curso.completado", referencia, curso, estudiante)
+    db.add(evento)
+    try:
+        db.commit()
+    except IntegrityError:  # otra petición lo creó al mismo tiempo
+        db.rollback()
+        return buscar_evento(db, referencia, "curso.completado")
+    despertar.set()
+    return evento
+
+
+@app.get("/eventos", response_model=list[EventoOut], tags=["Eventos"], summary="Ver los eventos",
+         description="Muestra qué eventos ya se publicaron y cuáles siguen pendientes (últimos 100).")
+def listar_eventos(db: Session = Depends(get_db)):
+    return db.scalars(select(EventoPendiente).order_by(EventoPendiente.id.desc()).limit(100)).all()
