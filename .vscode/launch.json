@@ -70,6 +70,20 @@
       "cwd": "${workspaceFolder}/servicio_5_worker_a",
       "console": "integratedTerminal",
       "justMyCode": true
+    },
+    {
+      "name": "Notificaciones :8006",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "main:app",
+        "--port",
+        "8006"
+      ],
+      "cwd": "${workspaceFolder}/servicio_6_worker_b",
+      "console": "integratedTerminal",
+      "justMyCode": true
     }
   ],
   "compounds": [
@@ -80,7 +94,8 @@
         "Estudiantes :8002",
         "Orquestador :8003",
         "Pagos :8004",
-        "Certificados :8005"
+        "Certificados :8005",
+        "Notificaciones :8006"
       ],
       "stopAll": false
     }
