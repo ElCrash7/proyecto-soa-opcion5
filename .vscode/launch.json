@@ -56,6 +56,20 @@
       "cwd": "${workspaceFolder}/servicio_4_pagos",
       "console": "integratedTerminal",
       "justMyCode": true
+    },
+    {
+      "name": "Certificados :8005",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": [
+        "main:app",
+        "--port",
+        "8005"
+      ],
+      "cwd": "${workspaceFolder}/servicio_5_worker_a",
+      "console": "integratedTerminal",
+      "justMyCode": true
     }
   ],
   "compounds": [
@@ -65,7 +79,8 @@
         "Cursos :8001",
         "Estudiantes :8002",
         "Orquestador :8003",
-        "Pagos :8004"
+        "Pagos :8004",
+        "Certificados :8005"
       ],
       "stopAll": false
     }
